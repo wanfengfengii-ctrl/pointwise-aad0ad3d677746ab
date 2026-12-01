@@ -1,0 +1,4 @@
+{
+  "halls": ["east", "west"],
+  "doors": {"E": "east", "W": "west"}
+}

@@ -1,0 +1,36 @@
+{
+  "config": {"halls": ["east", "west"], "doors": {"E": "east", "W": "west"}, "passage_door": "E"},
+  "revisions": [
+    {
+      "revision": "return-only",
+      "nodes": [0, 1, 2],
+      "checkpoints": {"P": 0, "L": 1, "T": 2},
+      "edges": [
+        {"id": "entry", "from": 0, "to": 1, "metres": 1, "door": "E"},
+        {"id": "return", "from": 1, "to": 0, "metres": 1, "door": "E"},
+        {"id": "walk", "from": 0, "to": 2, "metres": 2}
+      ]
+    },
+    {
+      "revision": "forward-only",
+      "nodes": [0, 1, 2],
+      "checkpoints": {"P": 0, "L": 1, "T": 2},
+      "edges": [
+        {"id": "entry", "from": 0, "to": 1, "metres": 1, "door": "E"},
+        {"id": "return", "from": 1, "to": 0, "metres": 1, "door": "E"},
+        {"id": "west", "from": 1, "to": 2, "metres": 2, "door": "W"}
+      ]
+    },
+    {
+      "revision": "both",
+      "nodes": [0, 1, 2],
+      "checkpoints": {"P": 0, "L": 1, "T": 2},
+      "edges": [
+        {"id": "entry", "from": 0, "to": 1, "metres": 1, "door": "E"},
+        {"id": "return", "from": 1, "to": 0, "metres": 1, "door": "E"},
+        {"id": "walk", "from": 0, "to": 2, "metres": 2},
+        {"id": "west", "from": 1, "to": 2, "metres": 2, "door": "W"}
+      ]
+    }
+  ]
+}
