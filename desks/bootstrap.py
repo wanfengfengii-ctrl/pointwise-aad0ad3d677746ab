@@ -12,10 +12,12 @@ from desks.visitor import VisitorDesk
 from floor.doors import DoorDirectory
 from floor.hall_store import HallStore
 from operations.order_store import OrderStore
+from operations.passage_flow import PassageSettings
 from routes.revisions import RevisionStore
 from routes.route_query import RouteQuery
 from routes.topology import valid_name
 from visits.card_store import CardStore
+from visits.passage import PassageStore
 
 
 @dataclass
@@ -24,9 +26,11 @@ class VenueRuntime:
     directory: DoorDirectory
     orders: OrderStore
     cards: CardStore
+    passages: PassageStore
     reception: ReceptionDesk
     visitor: VisitorDesk
     floor: FloorService
+    passage_settings: PassageSettings | None
 
     def http_server(self, address, *, quiet=False):
         return create_http_server(address, self.reception, self.visitor, self.floor, quiet=quiet)
@@ -36,7 +40,10 @@ class VenueRuntime:
 
 
 def _validate_config(config):
-    if not isinstance(config, dict) or set(config) != {'halls', 'doors'}:
+    if not isinstance(config, dict) or set(config) - {
+            'halls', 'doors', 'passage_door', 'passage_exit'}:
+        raise ValueError('invalid_venue_config')
+    if {'halls', 'doors'} - set(config):
         raise ValueError('invalid_venue_config')
     halls, doors = config['halls'], config['doors']
     if not isinstance(halls, list) or len(halls) != 2:
@@ -47,7 +54,17 @@ def _validate_config(config):
     if not isinstance(doors, dict) or any(not valid_name(door) or hall not in halls
                                           for door, hall in doors.items()):
         raise ValueError('invalid_venue_config')
-    return sorted(halls), doors
+    passage_door = config.get('passage_door')
+    if passage_door is not None:
+        if not valid_name(passage_door) or passage_door not in doors:
+            raise ValueError('invalid_venue_config')
+    exit_policy = config.get('passage_exit', 'all')
+    if not (exit_policy == 'all' or type(exit_policy) is int):
+        raise ValueError('invalid_venue_config')
+    passage_settings = None
+    if passage_door is not None:
+        passage_settings = PassageSettings(passage_door, exit_policy)
+    return sorted(halls), doors, passage_settings
 
 
 def _bind_halls(db, halls):
@@ -62,14 +79,27 @@ def _bind_halls(db, halls):
             raise ValueError('venue_hall_conflict')
 
 
+def _bind_setting(db, name, value):
+    encoded = json.dumps(value)
+    with db:
+        db.execute('INSERT INTO venue_settings VALUES (?, ?) ON CONFLICT(name) DO NOTHING',
+                   (name, encoded))
+        row = db.execute('SELECT value FROM venue_settings WHERE name = ?', (name,)).fetchone()
+        if row[0] != encoded:
+            raise ValueError('venue_passage_conflict')
+
+
 def initialize_venue(root, config, *, before_hall_commit=None, before_confirmation=None) -> VenueRuntime:
-    hall_names, seed_doors = _validate_config(config)
+    hall_names, seed_doors, passage_settings = _validate_config(config)
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(root / 'desk.sqlite3', check_same_thread=False)
     try:
         db.execute('PRAGMA foreign_keys = ON')
         _bind_halls(db, hall_names)
+        if passage_settings is not None:
+            _bind_setting(db, 'passage_door', passage_settings.door_id)
+            _bind_setting(db, 'passage_exit', passage_settings.exit_policy)
         halls = {}
         for name in hall_names:
             hall = HallStore(name, root / f'hall-{name}.sqlite3', before_hall_commit)
@@ -80,11 +110,14 @@ def initialize_venue(root, config, *, before_hall_commit=None, before_confirmati
         revisions = RevisionStore(db)
         routes = RouteQuery(revisions)
         cards = CardStore(db)
+        passages = PassageStore(db)
         orders = OrderStore(db, before_confirmation)
-        reception = ReceptionDesk(revisions, routes, cards, directory)
-        visitor = VisitorDesk(cards)
-        floor = FloorService(directory, routes, cards, orders)
-        return VenueRuntime(db, directory, orders, cards, reception, visitor, floor)
+        reception = ReceptionDesk(revisions, routes, cards, directory, passages, passage_settings)
+        visitor = VisitorDesk(cards, passages, passage_settings)
+        floor = FloorService(directory, routes, cards, orders, passages, passage_settings)
+        visitor.passage_flow = floor.passage_flow
+        return VenueRuntime(db, directory, orders, cards, passages,
+                            reception, visitor, floor, passage_settings)
     except BaseException:
         db.close()
         raise

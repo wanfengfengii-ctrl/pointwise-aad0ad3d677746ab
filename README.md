@@ -37,10 +37,12 @@ python3 -B -m desks.bootstrap --state ./state --config samples/venue.json --port
 | --- | --- |
 | 400 | 请求结构、图、检查点或查询非法，例如 `invalid_edge_endpoint`、`invalid_metres`、`unknown_checkpoint` |
 | 404 | 未知修订、端点、门、卡或联网单，例如 `unknown_revision`、`unknown_door`。有效端点间断路为 `no_route` |
-| 409 | 修订内容冲突、发卡断路、签到越序、卡已结或尚未完成、撤门影响在途卡、已关门、原单异参或待核认。对应 `revision_conflict`、`unreachable_card`、`checkin_out_of_order`、`card_finished`、`checkpoints_incomplete`、`unsafe_close`、`door_already_closed`、`request_conflict`、`order_pending` |
+| 409 | 修订内容冲突、发卡断路、签到越序、卡已结或尚未完成、撤门影响在途卡、已关门、原单异参或待核认。对应 `revision_conflict`、`unreachable_card`、`checkin_out_of_order`、`card_finished`、`checkpoints_incomplete`、`unsafe_close`、`door_already_closed`、`request_conflict`、`order_pending`、`passage_conflict` |
 | 413 | 请求体过大，`body_too_large` |
 | 502 | 厅端实据与原单不符，`receipt_mismatch` |
 | 503 | 厅端交件、存储或实据暂不可用，`hall_unavailable`、`storage_unavailable`、`receipt_pending` |
+
+看护通道（仅当配置 `passage_door` 时开放，见 `PASSAGE.md`）另用 404 的 `unknown_edge`（卡原修订中未知的边）、`unknown_passage`（该卡未知的通道任次）；通道业务失格统一为 409 的 `passage_conflict`。撤门受理待实出时，`POST /doors/{id}/close` 与 `GET /door-orders/{id}` 返回 HTTP 202 及已公布出口，不使用上表的 4xx 错误码。
 
 ## 一天剧本与回归
 
